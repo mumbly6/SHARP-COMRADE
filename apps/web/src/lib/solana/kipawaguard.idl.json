@@ -1,0 +1,99 @@
+{
+  "address": "11111111111111111111111111111111",
+  "metadata": {
+    "name": "kipawaguard",
+    "version": "0.1.0",
+    "spec": "0.1.0"
+  },
+  "instructions": [
+    {
+      "name": "initializeVault",
+      "discriminator": [48, 191, 163, 44, 71, 129, 63, 164],
+      "accounts": [
+        { "name": "guardian", "writable": true, "signer": true },
+        { "name": "student", "writable": false, "signer": false },
+        { "name": "vault", "writable": true, "signer": false },
+        { "name": "systemProgram", "writable": false, "signer": false }
+      ],
+      "args": [{ "name": "categoryBudgets", "type": { "array": ["u64", 4] } }]
+    },
+    {
+      "name": "requestReallocation",
+      "discriminator": [122, 192, 195, 249, 214, 138, 155, 179],
+      "accounts": [
+        { "name": "student", "writable": false, "signer": true },
+        { "name": "vault", "writable": true, "signer": false }
+      ],
+      "args": [
+        { "name": "category", "type": "u8" },
+        { "name": "amount", "type": "u64" }
+      ]
+    },
+    {
+      "name": "recordGigIncome",
+      "discriminator": [196, 225, 169, 104, 171, 11, 134, 144],
+      "accounts": [
+        { "name": "student", "writable": false, "signer": true },
+        { "name": "vault", "writable": true, "signer": false }
+      ],
+      "args": [
+        { "name": "grossAmount", "type": "u64" },
+        { "name": "personalBps", "type": "u16" },
+        { "name": "podBps", "type": "u16" }
+      ]
+    },
+    {
+      "name": "recordDailyCheckin",
+      "discriminator": [97, 70, 168, 103, 253, 173, 162, 219],
+      "accounts": [
+        { "name": "student", "writable": false, "signer": true },
+        { "name": "vault", "writable": true, "signer": false }
+      ],
+      "args": []
+    },
+    {
+      "name": "createPod",
+      "discriminator": [252, 245, 55, 16, 104, 114, 113, 1],
+      "accounts": [
+        { "name": "organizer", "writable": true, "signer": true },
+        { "name": "pod", "writable": true, "signer": false },
+        { "name": "systemProgram", "writable": false, "signer": false }
+      ],
+      "args": [{ "name": "campusName", "type": "string" }]
+    },
+    {
+      "name": "contributeToPod",
+      "discriminator": [143, 160, 203, 196, 129, 12, 39, 127],
+      "accounts": [
+        { "name": "member", "writable": true, "signer": true },
+        { "name": "pod", "writable": true, "signer": false },
+        { "name": "systemProgram", "writable": false, "signer": false }
+      ],
+      "args": [{ "name": "amount", "type": "u64" }]
+    },
+    {
+      "name": "voteOnAllocation",
+      "discriminator": [130, 87, 205, 209, 26, 98, 80, 14],
+      "accounts": [
+        { "name": "voter", "writable": true, "signer": true },
+        { "name": "pod", "writable": true, "signer": false },
+        { "name": "vote", "writable": true, "signer": false },
+        { "name": "systemProgram", "writable": false, "signer": false }
+      ],
+      "args": [
+        { "name": "proposalNonce", "type": "u64" },
+        { "name": "choice", "type": "u8" }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "AllowanceVault",
+      "discriminator": [152, 105, 221, 58, 34, 225, 67, 207]
+    },
+    {
+      "name": "CampusPod",
+      "discriminator": [163, 25, 218, 55, 249, 5, 4, 109]
+    }
+  ]
+}

@@ -46,6 +46,11 @@ async function getRpcConfig() {
   };
 }
 
+export async function createSolanaConnection() {
+  const config = await getRpcConfig();
+  return new Connection(config.endpoint, "confirmed");
+}
+
 export async function checkSolanaRpc() {
   const config = await getRpcConfig();
   const connection = new Connection(config.endpoint, "confirmed");
@@ -58,8 +63,7 @@ export async function writeMemoAttestation(
   proof: string,
 ) {
   const payer = new PublicKey(wallet.publicKey?.toString() || "");
-  const { endpoint } = await getRpcConfig();
-  const connection = new Connection(endpoint, "confirmed");
+  const connection = await createSolanaConnection();
   const memoProgram = new PublicKey(
     "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
   );
