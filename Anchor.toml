@@ -1,0 +1,13 @@
+[features]
+seeds = false
+skip-lint = false
+
+[programs.devnet]
+kipawaguard = "GHNw3P57QsmuE3q3CocdDs51XcPXCHWdmdXkzibyrpmC"
+
+[provider]
+cluster = "devnet"
+wallet = "~/.config/solana/id.json"
+
+[workspace]
+members = ["programs/kipawaguard"]
