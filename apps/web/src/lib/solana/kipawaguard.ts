@@ -32,7 +32,6 @@ const instructions = idl.instructions as IdlInstruction[];
 const accountDiscriminators = new Map(
   idl.accounts.map((account) => [account.name, Buffer.from(account.discriminator)]),
 );
-const VAULT_BUDGETS = [4200n, 2000n, 1300n, 1000n];
 const CAMPUS_NAME = "Kenyatta University KU Micro-Wealth Pod";
 const POD_SEED = Buffer.from("campus-pod");
 const VAULT_SEED = Buffer.from("allowance");
@@ -54,6 +53,7 @@ export class AnchorTransactionError extends Error {
   constructor(
     message: string,
     readonly signature?: string,
+    readonly confirmed = false,
   ) {
     super(message);
     this.name = "AnchorTransactionError";
@@ -111,8 +111,8 @@ function encodeValue(type: IdlType, value: unknown): Buffer {
 
   const number = typeof value === "bigint" ? value : BigInt(value as number);
   const bytes = type === "u8" ? 1 : type === "u16" ? 2 : type === "u32" ? 4 : 8;
-  const max = (1n << BigInt(bytes * 8)) - 1n;
-  if (number < 0n || number > max) throw new Error(`Anchor ${type} argument is out of range.`);
+  const max = (BigInt(1) << BigInt(bytes * 8)) - BigInt(1);
+  if (number < BigInt(0) || number > max) throw new Error(`Anchor ${type} argument is out of range.`);
   const encoded = Buffer.alloc(bytes);
   if (bytes === 1) encoded.writeUInt8(Number(number));
   else if (bytes === 2) encoded.writeUInt16LE(Number(number));
@@ -150,9 +150,9 @@ function buildInstruction(
   });
 }
 
-function deriveVault(programId: PublicKey, owner: PublicKey) {
+function deriveVault(programId: PublicKey, guardian: PublicKey, student: PublicKey) {
   return PublicKey.findProgramAddressSync(
-    [VAULT_SEED, owner.toBuffer(), owner.toBuffer()],
+    [VAULT_SEED, guardian.toBuffer(), student.toBuffer()],
     programId,
   )[0];
 }
@@ -197,6 +197,7 @@ async function submit(
       throw new AnchorTransactionError(
         "The Anchor transaction was confirmed with an execution error.",
         signature,
+        true,
       );
     }
   } catch (error) {
@@ -223,41 +224,40 @@ export async function submitStudentAction(
 ) {
   const { programId, owner } = await requireProgram(wallet);
   const connection = await createSolanaConnection();
-  const vault = deriveVault(programId, owner);
+  let guardian = owner;
+  const configuredGuardian = process.env.NEXT_PUBLIC_KIPAWAGUARD_GUARDIAN_ADDRESS;
+  if (configuredGuardian) {
+    try {
+      guardian = new PublicKey(configuredGuardian);
+    } catch {
+      throw new Error("The configured guardian public key is invalid.");
+    }
+  }
+  const vault = deriveVault(programId, guardian, owner);
   const existing = await connection.getAccountInfo(vault, "confirmed");
-  const instructionsToSend: TransactionInstruction[] = [];
-
   if (!existing) {
-    instructionsToSend.push(
-      buildInstruction(
-        "initializeVault",
-        [VAULT_BUDGETS],
-        {
-          guardian: owner,
-          student: owner,
-          vault,
-          systemProgram: SystemProgram.programId,
-        },
-        programId,
-      ),
+    throw new Error(
+      "No initialized allowance vault matches this student and guardian. Ask the guardian to initialize it first.",
     );
-  } else if (!existing.owner.equals(programId)) {
+  }
+  if (!existing.owner.equals(programId)) {
     throw new Error("The derived allowance address is not owned by KiPaWaguard.");
   }
 
-  const accounts = {
-    student: owner,
-    vault,
-  };
-  instructionsToSend.push(buildInstruction(name, args, accounts, programId));
-  return submit(wallet, instructionsToSend);
+  const instruction = buildInstruction(
+    name,
+    args,
+    { student: owner, vault },
+    programId,
+  );
+  return submit(wallet, [instruction]);
 }
 
 export async function submitPodContribution(
   wallet: InjectedWallet,
   amountLamports: bigint,
 ) {
-  if (amountLamports <= 0n) throw new Error("Enter a positive SOL contribution.");
+  if (amountLamports <= BigInt(0)) throw new Error("Enter a positive SOL contribution.");
   const { programId, owner } = await requireProgram(wallet);
   const connection = await createSolanaConnection();
   const pod = derivePod(programId, owner);
@@ -304,6 +304,7 @@ function readPodProposal(data: Buffer, voter: PublicKey) {
   offset += 1;
   const memberCount = data.readUInt32LE(offset);
   offset += 4;
+  if (memberCount > 32) throw new Error("The CampusPod account exceeds its member limit.");
   let isMember = false;
   for (let index = 0; index < memberCount; index += 1) {
     if (offset + 40 > data.length) throw new Error("The CampusPod member data is incomplete.");

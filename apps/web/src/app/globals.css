@@ -130,6 +130,7 @@ a { color: inherit; }
 .habit-bottom > span small { margin-top: 3px; display: block; color: #97a19b; font-size: 8px; }
 .checkin-button { padding: 8px 11px; border: 1px solid #dce9df; border-radius: 5px; color: #47765a; background: #f5faf6; font-size: 9px; font-weight: 700; }
 .checkin-button:hover { background: #e8f4eb; }
+.checkin-button:disabled { cursor: not-allowed; opacity: .6; }
 .activity-panel { grid-column: 1 / -1; }
 .activity-list { margin-top: 11px; }
 .activity-row { min-height: 53px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #f0f3f1; }
