@@ -29,7 +29,7 @@ const categories = [
 const initialActivity = [
   { title: "Monthly guardian upkeep received", detail: "Today · Allowance vault", amount: "+ KSh 8,000", icon: "↓" },
   { title: "Campus meals allocation", detail: "Yesterday · Food", amount: "− KSh 760", icon: "◒" },
-  { title: "Gig habit split preview", detail: "Nov 25 · Demo", amount: "+ KSh 1,000", icon: "↗" },
+  { title: "Gig habit split", detail: "Nov 25 · Local session", amount: "+ KSh 1,000", icon: "↗" },
 ];
 
 type Screen = "overview" | "guardian" | "habits" | "pod" | "receipts" | "settings";
@@ -59,7 +59,7 @@ export function SharpDashboard() {
   const [walletAddress, setWalletAddress] = useState("");
   const [latestTx, setLatestTx] = useState("");
   const [txLabel, setTxLabel] = useState("No transaction yet");
-  const [executionStatus, setExecutionStatus] = useState<"Local Demo State" | "Deployed Anchor Program (Devnet)" | "Devnet Memo Receipt">("Local Demo State");
+  const [executionStatus, setExecutionStatus] = useState<"Local Session State" | "Deployed Anchor Program (Devnet)" | "Devnet Memo Receipt">("Local Session State");
   const [rpcStatus, setRpcStatus] = useState("Checking Devnet RPC…");
   const [rpcDisplay, setRpcDisplay] = useState(DEVNET_RPC);
   const [railPreview, setRailPreview] = useState("");
@@ -67,12 +67,15 @@ export function SharpDashboard() {
   const [requestAmount, setRequestAmount] = useState(500);
   const [requestCategory, setRequestCategory] = useState(categories[0].name);
   const [requestProofAttached, setRequestProofAttached] = useState(false);
+  const [requestReason, setRequestReason] = useState("Unexpected campus expense this month.");
+  const [guardianView, setGuardianView] = useState<"student" | "guardian">("student");
   const [gigAmount, setGigAmount] = useState(4000);
   const [savePercent, setSavePercent] = useState(15);
   const [poolPercent, setPoolPercent] = useState(10);
   const [monthlyInvestment, setMonthlyInvestment] = useState(2000);
   const [annualReturn, setAnnualReturn] = useState(8);
   const [hustleCheckedIn, setHustleCheckedIn] = useState(false);
+  const [monthlyCheckins, setMonthlyCheckins] = useState(20);
   const [pool, setPool] = useState(1750);
   const [votes, setVotes] = useState(3);
   const [hasVoted, setHasVoted] = useState(false);
@@ -89,7 +92,7 @@ export function SharpDashboard() {
           setRpcDisplay(config.display);
         }
       })
-      .catch(() => { if (active) setRpcStatus("Offline · Demo state remains available"); });
+      .catch(() => { if (active) setRpcStatus("Offline · Local session state remains available"); });
     return () => { active = false; };
   }, []);
 
@@ -126,14 +129,15 @@ export function SharpDashboard() {
       return;
     }
     setHustleCheckedIn(true);
-    addActivity("Daily wealth check-in", "Micro-save habit · Demo", "Checked in");
-    setNotice("Your daily habit check-in was recorded locally.");
+    setMonthlyCheckins((value) => Math.min(31, value + 1));
+    addActivity("Daily wealth check-in", "Micro-save habit · Local session state", "Checked in");
+    setNotice("Your daily habit check-in was recorded in this session.");
   };
 
   const connectWallet = async () => {
     const provider = window.solana;
     if (!provider) {
-      setNotice("No Solana wallet detected. Demo mode is ready; install Phantom to sign Devnet transactions.");
+      setNotice("No Solana wallet detected. Local session actions remain available; install Phantom to sign Devnet transactions.");
       return;
     }
     try {
@@ -180,12 +184,12 @@ export function SharpDashboard() {
 
   const recordReceipt = async (description: string) => {
     if (!wallet || !proof) {
-      const localId = `DEMO-${Date.now().toString(36).toUpperCase()}`;
+      const localId = `SESSION-${Date.now().toString(36).toUpperCase()}`;
       setLatestTx("");
-      setExecutionStatus("Local Demo State");
-      setTxLabel(`${localId} · Simulated demo receipt`);
-      addActivity(description, "Saved locally · Demo mode", "Recorded");
-      setNotice("Receipt recorded in this demo session only. Connect a wallet and approve a transaction to write on Devnet.");
+      setExecutionStatus("Local Session State");
+      setTxLabel(`${localId} · Local session receipt`);
+      addActivity(description, "Saved locally · Local session state", "Recorded");
+      setNotice("Receipt recorded in this browser session. Connect a wallet and approve a transaction to write on Devnet.");
       return;
     }
 
@@ -221,10 +225,24 @@ export function SharpDashboard() {
       { name: selected.name, limit: selected.amount, spent: selected.amount * 0.62 },
       requestAmount,
     );
+    if (!requestReason.trim()) {
+      setNotice("Add a specific reason before submitting this top-up or reallocation.");
+      return;
+    }
+    if (!requestProofAttached && requestAmount >= 1000) {
+      setNotice("Firecrawl cost proof is required for this top-up/reallocation before guardian review.");
+      return;
+    }
+    if (!result.allowed || result.requiresReview) {
+      setNotice(
+        result.requiresReview
+          ? `Guardrail blocked: ${result.reason} The request cannot be approved without a guardian reallocation.`
+          : result.reason,
+      );
+      return;
+    }
     setNotice(
-      result.allowed
-        ? `${result.reason} Request ${money(requestAmount)} submitted for guardian review. Spending is not blocked.`
-        : result.reason,
+      `${result.reason} Request ${money(requestAmount)} submitted for guardian review.`,
     );
     if (result.allowed) {
       const proofStatus = requestProofAttached ? "Campus-cost proof attached" : "No proof attached";
@@ -245,27 +263,27 @@ export function SharpDashboard() {
 
   const castVote = () => {
     if (hasVoted) {
-      setNotice("Your vote is already recorded for this demo session.");
+      setNotice("Your vote is already recorded for this session.");
       return;
     }
     setHasVoted(true);
     setVotes((value) => Math.min(5, value + 1));
     const choice = voteChoice === "mmf" ? "MMF research" : "emergency buffer";
-    setNotice("Your demo vote has been recorded locally. Pod allocation is not executed on-chain.");
-    addActivity("Voted: KU Micro-Wealth Pod", `Strategy: ${choice} · Demo`, "Vote recorded");
+    setNotice("Your pod vote was recorded locally. Pod allocation is not executed on-chain.");
+    addActivity("Voted: KU Micro-Wealth Pod", `Strategy: ${choice} · Local session`, "Vote recorded");
   };
 
   const contribute = () => {
     setPool((value) => value + 100);
-    addActivity("Pod contribution preview", "Kenyatta University · Demo pool", `+ ${money(100)}`);
-    setNotice("KSh 100 added to the simulated pod total. No funds moved.");
+    addActivity("Pod contribution", "Kenyatta University · Local session pool", `+ ${money(100)}`);
+    setNotice("KSh 100 added to the session pod total. No external funds moved.");
   };
 
   const previewKenyanRail = () => {
     try {
       const preview = previewRailSettlement(1000);
       setRailPreview(
-        `${preview.status}: ${money(preview.amountKsh)} ≈ $${preview.demoUsdEquivalent.toFixed(2)} at KSh 129 / USD. Reference ${preview.reference}; no transfer occurred.`,
+        `${preview.status}: ${money(preview.amountKsh)} ≈ $${preview.simulatedUsdEquivalent.toFixed(2)} at KSh 129 / USD. Reference ${preview.reference}; no transfer occurred.`,
       );
     } catch (error) {
       setRailPreview(error instanceof Error ? error.message : "Unable to preview rail.");
@@ -335,7 +353,7 @@ export function SharpDashboard() {
             <>
               <section className="welcome-row">
                 <div>
-                  <div className="eyebrow">SATURDAY, NOVEMBER 28, 2026 <span className="live-tag"><i /> DEMO SPACE</span></div>
+                  <div className="eyebrow">SATURDAY, NOVEMBER 28, 2026 <span className="live-tag"><i /> SOLANA DEVNET</span></div>
                   <h1>Habari, Amani <span>✦</span></h1>
                   <p>Your money has a plan. Here&apos;s where things stand this month.</p>
                 </div>
@@ -411,7 +429,6 @@ export function SharpDashboard() {
                   </div>
                 </article>
               </section>
-              <DemoBanner onClick={() => setScreen("settings")} />
             </>
           )}
 
@@ -420,9 +437,9 @@ export function SharpDashboard() {
               <ScreenIntro eyebrow="40% · PARENT / GUARDIAN GUARDRAILS" title="A safety net, not a cage." description="Clear category budgets and respectful requests keep students supported without invasive monitoring." />
               <div className="two-column">
                 <article className="panel">
-                  <div className="panel-heading"><div><h2>Monthly category budgets</h2><p>{money(8000)} guardian upkeep · {money(8500)} category allocation · {money(3500)} surplus</p></div><span className="status-badge">Protected</span></div>
+                  <div className="panel-heading"><div><h2>Monthly category budgets</h2><p>{money(8000)} guardian upkeep · {money(8500)} category allocation · {money(3500)} surplus</p></div><div className="proof-tabs" aria-label="Guardian view"><button className={guardianView === "student" ? "selected" : ""} onClick={() => setGuardianView("student")}>Student</button><button className={guardianView === "guardian" ? "selected" : ""} onClick={() => setGuardianView("guardian")}>Guardian</button></div></div>
                   <div className="category-list large-list">{categories.map((category, index) => <div className="category-row" key={category.name}><span className={`category-icon ${category.color}`}>{category.icon}</span><span className="category-name">{category.name}<small>{index === 0 ? "KSh 2,604 used" : index === 1 ? "KSh 960 used" : index === 2 ? "KSh 403 used" : "KSh 150 used"}</small></span><span className="category-value">{money(category.amount)}<small>monthly cap</small></span></div>)}</div>
-                  <div className="privacy-note"><span>◉</span><p><strong>Privacy-respecting mentor view</strong><br />Guardians see allowance usage and student opt-in milestones—not private gig details.</p></div>
+                  <div className="privacy-note"><span>◉</span><p><strong>{guardianView === "guardian" ? "Guardian oversight view" : "Student privacy view"}</strong><br />{guardianView === "guardian" ? "Guardians review category usage and approved reallocation requests—not private gig details." : "Students control private activity; guardians see only allowance and opt-in review details."}</p></div>
                 </article>
                 <article className="panel request-panel">
                   <div className="panel-heading"><div><h2>Request a top-up</h2><p>Non-blocking · Send a reasoned request</p></div><span className="request-mark">↗</span></div>
@@ -432,10 +449,10 @@ export function SharpDashboard() {
                   <label className="field-label" htmlFor="request-amount">AMOUNT (KSh)</label>
                   <input id="request-amount" type="number" min="1" value={requestAmount} onChange={(event) => setRequestAmount(Number(event.target.value))} />
                   <label className="field-label" htmlFor="request-reason">WHY DO YOU NEED IT?</label>
-                  <textarea id="request-reason" defaultValue="Unexpected campus expense this month." rows={3} />
+                  <textarea id="request-reason" value={requestReason} onChange={(event) => setRequestReason(event.target.value)} rows={3} />
                   <button className="text-button proof-request" onClick={() => loadProof("costs")}>{requestProofAttached ? "Campus-cost proof attached ✓" : "Attach a campus-cost proof →"}</button>
                   <button className="button-primary full-button" onClick={submitRequest}>Send request for review <span>→</span></button>
-                  <small className="form-footnote">Requests are demo-only and do not move funds.</small>
+                  <small className="form-footnote">Valid requests enter guardian review. No funds move until a guardian approves and a compatible on-chain action is submitted.</small>
                 </article>
               </div>
             </section>
@@ -465,7 +482,7 @@ export function SharpDashboard() {
                   <div className="habit-progress"><span style={{ width: "71%" }} /></div>
                   <div className="habit-foot"><span>{weeklyCheckins} / 7 check-ins this week</span><button className="text-button" onClick={recordDailyCheckIn}>{hustleCheckedIn ? "Checked in ✓" : "Check in today →"}</button></div>
                   <div className="scorecard">
-                    <div><small>MONTHLY CONSISTENCY</small><b>78%</b></div><div><small>SAVINGS RATE</small><b>16.7%</b></div><div><small>EMERGENCY BUFFER</small><b>1.2 mo</b></div>
+                    <div><small>MONTHLY CONSISTENCY</small><b>{Math.round((monthlyCheckins / 31) * 100)}%</b></div><div><small>SAVINGS RATE</small><b>{gigAmount > 0 ? ((split.personal / gigAmount) * 100).toFixed(1) : "0"}%</b></div><div><small>EMERGENCY BUFFER</small><b>{(pool / 3000).toFixed(1)} mo</b></div>
                   </div>
                 </article>
               </div>
@@ -484,19 +501,19 @@ export function SharpDashboard() {
 
           {screen === "pod" && (
             <section className="screen-stack">
-              <ScreenIntro eyebrow="CAMPUS CHAMA · SHARED BY STUDENTS" title="Small stakes. Shared direction." description="A demo of a student-led campus pool: contributions, transparent votes and visible allocation decisions." />
+              <ScreenIntro eyebrow="CAMPUS CHAMA · SHARED BY STUDENTS" title="Small stakes. Shared direction." description="A working session for a student-led campus pool: contributions, transparent votes and visible allocation decisions." />
               <div className="stats-grid pod-stats">
                 <StatCard label="POD BALANCE" amount={money(pool)} note="Simulated · not on-chain" tone="mint" />
-                <StatCard label="ACTIVE MEMBERS" amount="5 students" note="Kenyatta University · Demo" tone="blue" />
+                <StatCard label="ACTIVE MEMBERS" amount="5 students" note="Kenyatta University · Session" tone="blue" />
                 <StatCard label="YOUR CONTRIBUTIONS" amount={money(350)} note="Illustrative micro-stakes" tone="purple" />
                 <StatCard label="OPEN STRATEGY VOTE" amount="01" note={`${votes} of 5 members voted`} tone="orange" />
               </div>
               <div className="two-column">
                 <article className="panel">
-                  <div className="panel-heading"><div><h2>KU Micro-Wealth Pod</h2><p>Student-governed · Kenyatta University</p></div><span className="status-badge">Demo pod</span></div>
+                  <div className="panel-heading"><div><h2>KU Micro-Wealth Pod</h2><p>Student-governed · Kenyatta University</p></div><span className="status-badge">Local pod state</span></div>
                   <div className="pool-total"><span>Current simulated pool</span><strong>{money(pool)}</strong><small>5 members contributing KSh 100–500 monthly</small></div>
                   <div className="member-list">{["Amani M.", "Brian K.", "Faith W.", "Kevin O.", "Njeri M."].map((name, index) => <div className="member-row" key={name}><span className={`member-avatar member-${index}`}>{name.split(" ").map((part) => part[0]).join("")}</span><span>{name}<small>{index === 0 ? "You · Member" : "Member"}</small></span><strong>{money([350, 500, 300, 400, 200][index])}</strong></div>)}</div>
-                  <button className="button-primary full-button" onClick={contribute}>＋ Preview KSh 100 contribution</button>
+                  <button className="button-primary full-button" onClick={contribute}>＋ Record KSh 100 contribution</button>
                   <small className="form-footnote">Simulated contribution; no assets or funds move.</small>
                 </article>
                 <article className="panel vote-panel">
@@ -513,7 +530,7 @@ export function SharpDashboard() {
 
           {screen === "receipts" && (
             <section className="screen-stack">
-              <ScreenIntro eyebrow="TRANSPARENCY · AGENT AUDIT LOG" title="Every action leaves a trail." description="See what is a local demo record and what was signed as a real Solana Devnet transaction." />
+              <ScreenIntro eyebrow="TRANSPARENCY · AGENT AUDIT LOG" title="Every action leaves a trail." description="See which action uses local session state, a Devnet Memo, or a configured Anchor program." />
               <div className="two-column">
                 <article className="panel receipt-panel">
                   <div className="panel-heading"><div><h2>Recent activity</h2><p>Allowance, habits and pod actions</p></div><span className="status-badge">{activity.length} records</span></div>
@@ -522,7 +539,7 @@ export function SharpDashboard() {
                 <article className="panel">
                   <div className="panel-heading"><div><h2>On-chain receipts</h2><p>Attest a proof hash to Devnet</p></div><span className="chain-icon">◈</span></div>
                   <div className="tx-box"><span className="tx-status"><i /> {latestTx ? executionStatus.toUpperCase() : "AWAITING TRANSACTION"}</span><p>{txLabel}</p>{latestTx && executionStatus === "Devnet Memo Receipt" && <a href={explorerUrl(latestTx)} target="_blank" rel="noreferrer">View on Solana Explorer ↗</a>}</div>
-                  <div className="receipt-help">A live wallet is required to send a real memo transaction. Without one, this app records a clearly labeled local demo receipt.</div>
+                  <div className="receipt-help">A live wallet is required to send a Memo or Anchor instruction. Without one, the app records a clearly labeled local session receipt.</div>
                   <button className="button-primary full-button" onClick={() => loadProof("market")}>Fetch proof & prepare receipt <span>→</span></button>
                   <button className="subtle-button full-button secondary-action" onClick={() => setScreen("settings")}>Check network & environment</button>
                 </article>
@@ -532,19 +549,19 @@ export function SharpDashboard() {
 
           {screen === "settings" && (
             <section className="screen-stack">
-              <ScreenIntro eyebrow="SETTINGS · LIVE DEMO CHECKLIST" title="Know what’s live." description="Network, wallet, agent and program configuration. Optional keys never block the seeded demo." />
+              <ScreenIntro eyebrow="SETTINGS · LIVE STATUS" title="Know what’s live." description="Network, wallet, agent and program configuration. Optional services never block local session actions." />
               <article className="panel status-panel">
                 <div className="panel-heading"><div><h2>Environment status</h2><p>Honest boundary between Devnet and the sandbox</p></div><span className="network-pill"><i /> {CLUSTER}</span></div>
                 <StatusRow label="Solana cluster" value={CLUSTER} status="ready" />
-                <StatusRow label="RPC connection" value={`${rpcStatus} · ${rpcDisplay}`} status={rpcStatus.startsWith("Connected") ? "ready" : "demo"} />
-                <StatusRow label="Wallet" value={walletAddress || "Not connected · Demo wallet state active"} status={walletAddress ? "ready" : "demo"} />
-                <StatusRow label="Program ID" value={IS_DEPLOYED_PROGRAM_CONFIGURED ? `${PROGRAM_ID} · Deployed ID configured` : `${PROGRAM_ID} · Placeholder / undeployed`} status={IS_DEPLOYED_PROGRAM_CONFIGURED ? "ready" : "demo"} />
-                <StatusRow label="Firecrawl" value={proof?.status === "live" ? "Live Firecrawl response received" : "Cached fallback available · key optional"} status={proof?.status === "live" ? "ready" : "demo"} />
-                <StatusRow label="Latest transaction" value={latestTx || "No Devnet transaction yet"} status={latestTx ? "ready" : "demo"} />
+                <StatusRow label="RPC connection" value={`${rpcStatus} · ${rpcDisplay}`} status={rpcStatus.startsWith("Connected") ? "ready" : "local"} />
+                <StatusRow label="Wallet" value={walletAddress || "Not connected · Local session state active"} status={walletAddress ? "ready" : "local"} />
+                <StatusRow label="Program ID" value={IS_DEPLOYED_PROGRAM_CONFIGURED ? `${PROGRAM_ID} · Deployed ID configured` : `${PROGRAM_ID} · Placeholder / undeployed`} status={IS_DEPLOYED_PROGRAM_CONFIGURED ? "ready" : "local"} />
+                <StatusRow label="Firecrawl" value={proof?.status === "live" ? "Live Firecrawl response received" : "Cached fallback available · key optional"} status={proof?.status === "live" ? "ready" : "local"} />
+                <StatusRow label="Latest transaction" value={latestTx || "No Devnet transaction yet"} status={latestTx ? "ready" : "local"} />
                 <div className="settings-actions"><button className="button-primary" onClick={connectWallet}>Connect wallet</button><button className="subtle-button" onClick={() => loadProof("costs")}>Test Firecrawl / fallback</button><button className="subtle-button" onClick={previewKenyanRail}>Preview M-PESA / MMF rail</button></div>
                 {railPreview && <div className="rail-preview">{railPreview}</div>}
               </article>
-              <div className="notice info-notice"><span>Sandbox boundary: category budgets, gig splits, check-ins, pod contributions and votes are demo state. Only a connected wallet can sign an actual Devnet Memo receipt. Off-ramp rails are not implemented or simulated as real transfers.</span></div>
+              <div className="notice info-notice"><span>Sandbox / Simulated Off-Chain Rails: category budgets, gig splits, check-ins, pod contributions and votes use local or on-chain state as shown. M-PESA, Ziidi/MMF/SACCO settlement is not a real transfer. Only a wallet-signed transaction creates an actual Solana Devnet receipt.</span></div>
             </section>
           )}
         </div>
@@ -570,7 +587,7 @@ export function SharpDashboard() {
                 <small>Fetched {new Date(proof.fetchedAt).toLocaleString()}</small>
               </div>
             )}
-            <div className="modal-footer"><span>{walletAddress ? "Wallet connected · Devnet signature will be requested" : "No wallet · receipt will be demo-only"}</span><button className="button-primary" disabled={proofLoading || !proof} onClick={() => void recordReceipt("Research attestation prepared")}>{walletAddress ? "Write Devnet receipt" : "Save demo receipt"} <span>→</span></button></div>
+            <div className="modal-footer"><span>{walletAddress ? "Wallet connected · Devnet signature will be requested" : "No wallet · local session receipt will be recorded"}</span><button className="button-primary" disabled={proofLoading || !proof} onClick={() => void recordReceipt("Research attestation prepared")}>{walletAddress ? "Write Devnet receipt" : "Save session receipt"} <span>→</span></button></div>
           </section>
         </div>
       )}
@@ -586,10 +603,6 @@ function StatCard({ label, amount, note, tone }: { label: string; amount: string
   return <article className="stat-card"><div className="stat-head"><span>{label}</span><span className={`stat-icon ${tone}-icon`}>◎</span></div><strong>{amount}</strong><div className="stat-foot"><span className={`dot ${tone}-dot`} /> {note}</div></article>;
 }
 
-function DemoBanner({ onClick }: { onClick: () => void }) {
-  return <button className="demo-banner" onClick={onClick}><span className="demo-banner-icon">✦</span><span><strong>Made for real life, built for long-term wealth.</strong><small>Devnet demo · KSh figures are illustrative · Off-chain rails are not real transfers</small></span><span className="banner-arrow">→</span></button>;
-}
-
-function StatusRow({ label, value, status }: { label: string; value: string; status: "ready" | "demo" }) {
+function StatusRow({ label, value, status }: { label: string; value: string; status: "ready" | "local" }) {
   return <div className="status-row"><span><i className={status} />{label}</span><strong title={value}>{value}</strong></div>;
 }

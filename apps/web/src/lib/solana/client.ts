@@ -76,7 +76,7 @@ export async function executeAnchorInstruction(
   }
 
   if (instructionName === "contributeToPod") {
-    throw new Error("Pod instructions require the deployed pod PDA; use the demo vote until the pod account is initialized.");
+    throw new Error("Pod instructions require the deployed pod PDA and initialized pod account.");
   }
 
   throw new Error("Vault instructions require the deployed vault PDA and IDL account derivation.");

@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "SHARP COMRADE | Student Wealth",
   description:
-    "A student-first Kenyan allowance, savings and campus chama treasury demo.",
+    "A student-first Kenyan allowance, savings and campus chama treasury on Solana.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
