@@ -12,6 +12,7 @@ import {
   createSolanaConnection,
   PROGRAM_ID,
   type InjectedWallet,
+  TransactionConfirmationError,
 } from "./client";
 
 type IdlType =
@@ -59,13 +60,13 @@ export type AnchorReadiness = {
   message: string;
 };
 
-export class AnchorTransactionError extends Error {
+export class AnchorTransactionError extends TransactionConfirmationError {
   constructor(
     message: string,
-    readonly signature?: string,
-    readonly confirmed = false,
+    signature: string,
+    confirmed = false,
   ) {
-    super(message);
+    super(message, signature, confirmed);
     this.name = "AnchorTransactionError";
   }
 }
@@ -480,12 +481,17 @@ function readPodProposal(data: Buffer, voter?: PublicKey) {
   let offset = 8 + 32;
   if (offset + 4 > data.length) throw new Error("The CampusPod account data is incomplete.");
   const nameLength = data.readUInt32LE(offset);
-  offset += 4 + nameLength + 8;
+  offset += 4 + nameLength;
+  if (offset + 8 > data.length) throw new Error("The CampusPod contribution data is incomplete.");
+  const totalContributions = data.readBigUInt64LE(offset);
+  offset += 8;
   if (offset + 16 + 16 + 8 + 32 + 1 + 9 > data.length) {
     throw new Error("The CampusPod proposal data is incomplete.");
   }
   const votes = [data.readBigUInt64LE(offset), data.readBigUInt64LE(offset + 8)] as const;
-  offset += 16 + 16 + 8;
+  offset += 16 + 16;
+  const proposalAmount = data.readBigUInt64LE(offset);
+  offset += 8;
   const recipient = new PublicKey(data.subarray(offset, offset + 32));
   offset += 32;
   const choice = data.readUInt8(offset);
@@ -503,7 +509,32 @@ function readPodProposal(data: Buffer, voter?: PublicKey) {
     if (voter && data.subarray(offset, offset + 32).equals(voter.toBuffer())) isMember = true;
     offset += 40;
   }
-  return { nonce, executed, isMember, recipient, choice, votes };
+  return {
+    nonce,
+    executed,
+    isMember,
+    recipient,
+    choice,
+    votes,
+    totalContributions,
+    proposalAmount,
+  };
+}
+
+export async function readPodOnChainSummary(
+  wallet: InjectedWallet,
+  organizerAddress: string,
+) {
+  const { programId, owner } = await requireProgram(wallet);
+  const connection = await createSolanaConnection();
+  await assertDevnetConnection(connection);
+  const organizer = publicKey(organizerAddress, "pod organizer");
+  const pod = derivePod(programId, organizer);
+  const account = await connection.getAccountInfo(pod, "confirmed");
+  if (!account || !account.owner.equals(programId)) {
+    throw new Error("No on-chain KU pod for the selected organizer was found.");
+  }
+  return readPodProposal(account.data, owner);
 }
 
 export async function submitPodVote(

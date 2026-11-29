@@ -23,7 +23,7 @@ pub mod kipawaguard {
         vault.category_spent = [0; CATEGORY_COUNT];
         vault.pending_request = false;
         vault.request_category = 0;
-        vault.request_amount = 0;
+        vault.request_amount_ksh = 0;
         vault.gig_personal_total = 0;
         vault.gig_pod_total = 0;
         vault.gig_available_total = 0;
@@ -90,22 +90,22 @@ pub mod kipawaguard {
     pub fn request_reallocation(
         ctx: Context<StudentVault>,
         category: u8,
-        amount: u64,
+        amount_ksh: u64,
     ) -> Result<()> {
-        require!(amount > 0, TreasuryError::InvalidAmount);
+        require!(amount_ksh > 0, TreasuryError::InvalidAmount);
         let index = category_index(category)?;
         let vault = &mut ctx.accounts.vault;
         require!(!vault.pending_request, TreasuryError::RequestAlreadyPending);
         vault.pending_request = true;
         vault.request_category = index as u8;
-        vault.request_amount = amount;
+        vault.request_amount_ksh = amount_ksh;
         Ok(())
     }
 
     pub fn approve_reallocation(
         ctx: Context<GuardianVault>,
         category: u8,
-        new_monthly_cap: u64,
+        new_category_cap_lamports: u64,
     ) -> Result<()> {
         let index = category_index(category)?;
         let vault = &mut ctx.accounts.vault;
@@ -114,16 +114,10 @@ pub mod kipawaguard {
             vault.request_category as usize == index,
             TreasuryError::RequestCategoryMismatch
         );
-        let requested_cap = vault.category_spent[index]
-            .checked_add(vault.request_amount)
-            .ok_or(TreasuryError::ArithmeticOverflow)?;
-        require!(
-            new_monthly_cap >= requested_cap,
-            TreasuryError::CategoryBudgetExceeded
-        );
-        vault.category_budgets[index] = new_monthly_cap;
+        validate_category_cap(new_category_cap_lamports, vault.category_spent[index])?;
+        vault.category_budgets[index] = new_category_cap_lamports;
         vault.pending_request = false;
-        vault.request_amount = 0;
+        vault.request_amount_ksh = 0;
         Ok(())
     }
 
@@ -367,6 +361,14 @@ pub fn checked_category_spend(limit: u64, spent: u64, amount: u64) -> Result<u64
     Ok(next_spent)
 }
 
+pub fn validate_category_cap(new_cap: u64, spent_lamports: u64) -> Result<()> {
+    require!(
+        new_cap >= spent_lamports,
+        TreasuryError::CategoryBudgetExceeded
+    );
+    Ok(())
+}
+
 pub fn gig_split(gross: u64, personal_bps: u16, pod_bps: u16) -> Result<(u64, u64, u64)> {
     require!(
         personal_bps <= BASIS_POINTS
@@ -557,7 +559,7 @@ pub struct AllowanceVault {
     pub category_spent: [u64; CATEGORY_COUNT],
     pub pending_request: bool,
     pub request_category: u8,
-    pub request_amount: u64,
+    pub request_amount_ksh: u64,
     pub gig_personal_total: u64,
     pub gig_pod_total: u64,
     pub gig_available_total: u64,

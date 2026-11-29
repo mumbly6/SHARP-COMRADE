@@ -1,4 +1,4 @@
-use kipawaguard::{category_index, checked_category_spend, gig_split};
+use kipawaguard::{category_index, checked_category_spend, gig_split, validate_category_cap};
 
 #[test]
 fn gig_split_preserves_all_earnings() {
@@ -35,4 +35,10 @@ fn category_spend_stays_within_the_cap() {
 fn category_spend_rejects_zero_and_overflow() {
     assert!(checked_category_spend(1_000, 700, 0).is_err());
     assert!(checked_category_spend(u64::MAX, u64::MAX, 1).is_err());
+}
+
+#[test]
+fn approved_lamport_cap_must_cover_existing_spend() {
+    assert!(validate_category_cap(1_000, 900).is_ok());
+    assert!(validate_category_cap(899, 900).is_err());
 }

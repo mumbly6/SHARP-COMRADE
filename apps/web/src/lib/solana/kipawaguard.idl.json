@@ -49,7 +49,7 @@
       ],
       "args": [
         { "name": "category", "type": "u8" },
-        { "name": "amount", "type": "u64" }
+        { "name": "amountKsh", "type": "u64" }
       ]
     },
     {
@@ -61,7 +61,7 @@
       ],
       "args": [
         { "name": "category", "type": "u8" },
-        { "name": "newMonthlyCap", "type": "u64" }
+        { "name": "newCategoryCapLamports", "type": "u64" }
       ]
     },
     {

@@ -15,6 +15,17 @@ export type InjectedWallet = {
   ): Promise<string | { signature: string }>;
 };
 
+export class TransactionConfirmationError extends Error {
+  constructor(
+    message: string,
+    readonly signature: string,
+    readonly confirmed = false,
+  ) {
+    super(message);
+    this.name = "TransactionConfirmationError";
+  }
+}
+
 declare global {
   interface Window {
     solana?: InjectedWallet & { isPhantom?: boolean };
@@ -97,12 +108,24 @@ export async function writeMemoAttestation(
     preflightCommitment: "confirmed",
   });
   const signature = typeof sent === "string" ? sent : sent.signature;
-  const confirmation = await connection.confirmTransaction(
-    { signature, blockhash, lastValidBlockHeight },
-    "confirmed",
-  );
-  if (confirmation.value.err) {
-    throw new Error("The Devnet transaction was confirmed with an execution error.");
+  try {
+    const confirmation = await connection.confirmTransaction(
+      { signature, blockhash, lastValidBlockHeight },
+      "confirmed",
+    );
+    if (confirmation.value.err) {
+      throw new TransactionConfirmationError(
+        "The Devnet transaction was confirmed with an execution error.",
+        signature,
+        true,
+      );
+    }
+  } catch (error) {
+    if (error instanceof TransactionConfirmationError) throw error;
+    throw new TransactionConfirmationError(
+      "The Devnet transaction was submitted, but confirmation could not be verified.",
+      signature,
+    );
   }
   return signature;
 }

@@ -19,6 +19,18 @@ function cacheProof(result: ProofResult, lifetime = PROOF_CACHE_MS) {
   });
 }
 
+function relevantInsight(topic: ProofTopic, markdown: string) {
+  const terms = topic === "market"
+    ? ["money market", "collective investment", "treasury bill", "treasury bond", "nse", "ziidi", "sacco", "investment", "securities"]
+    : ["consumer price", "price index", "inflation", "food prices", "transport", "education", "housing", "campus"];
+  const sentences = markdown
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= 35 && terms.some((term) => sentence.toLowerCase().includes(term)));
+  return sentences.length > 0 ? sentences.slice(0, 4).join(" ").slice(0, 900) : null;
+}
+
 export async function POST(request: Request) {
   let topic: ProofTopic;
   try {
@@ -99,10 +111,18 @@ export async function POST(request: Request) {
       });
     }
 
+    const insight = relevantInsight(topic, markdown);
+    if (!insight) {
+      cacheProof(fallback, 60_000);
+      return NextResponse.json(fallback, {
+        headers: { "X-Proof-Cache": "NON-RELEVANT" },
+      });
+    }
+
     const liveResult: ProofResult = {
       ...fallback,
       status: "live",
-      insight: markdown.slice(0, 900),
+      insight,
     };
     cacheProof(liveResult);
     return NextResponse.json(liveResult, {
