@@ -1,0 +1,178 @@
+{
+  "address": "GHNw3P57QsmuE3q3CocdDs51XcPXCHWdmdXkzibyrpmC",
+  "metadata": {
+    "name": "kipawaguard",
+    "version": "0.1.0",
+    "spec": "0.1.0"
+  },
+  "instructions": [
+    {
+      "name": "initializeVault",
+      "discriminator": [48, 191, 163, 44, 71, 129, 63, 164],
+      "accounts": [
+        { "name": "guardian", "writable": true, "signer": true },
+        { "name": "student", "writable": false, "signer": false },
+        { "name": "vault", "writable": true, "signer": false },
+        { "name": "systemProgram", "writable": false, "signer": false }
+      ],
+      "args": [{ "name": "categoryBudgets", "type": { "array": ["u64", 4] } }]
+    },
+    {
+      "name": "fundVault",
+      "discriminator": [26, 33, 207, 242, 119, 108, 134, 73],
+      "accounts": [
+        { "name": "guardian", "writable": true, "signer": true },
+        { "name": "vault", "writable": true, "signer": false },
+        { "name": "systemProgram", "writable": false, "signer": false }
+      ],
+      "args": [{ "name": "amount", "type": "u64" }]
+    },
+    {
+      "name": "recordSpend",
+      "discriminator": [111, 102, 17, 64, 245, 202, 79, 55],
+      "accounts": [
+        { "name": "student", "writable": false, "signer": true },
+        { "name": "vault", "writable": true, "signer": false },
+        { "name": "recipient", "writable": true, "signer": false }
+      ],
+      "args": [
+        { "name": "category", "type": "u8" },
+        { "name": "amount", "type": "u64" }
+      ]
+    },
+    {
+      "name": "requestReallocation",
+      "discriminator": [122, 192, 195, 249, 214, 138, 155, 179],
+      "accounts": [
+        { "name": "student", "writable": false, "signer": true },
+        { "name": "vault", "writable": true, "signer": false }
+      ],
+      "args": [
+        { "name": "category", "type": "u8" },
+        { "name": "amount", "type": "u64" }
+      ]
+    },
+    {
+      "name": "approveReallocation",
+      "discriminator": [68, 90, 158, 207, 120, 239, 142, 86],
+      "accounts": [
+        { "name": "guardian", "writable": false, "signer": true },
+        { "name": "vault", "writable": true, "signer": false }
+      ],
+      "args": [
+        { "name": "category", "type": "u8" },
+        { "name": "newMonthlyCap", "type": "u64" }
+      ]
+    },
+    {
+      "name": "recordGigIncome",
+      "discriminator": [196, 225, 169, 104, 171, 11, 134, 144],
+      "accounts": [
+        { "name": "student", "writable": false, "signer": true },
+        { "name": "vault", "writable": true, "signer": false }
+      ],
+      "args": [
+        { "name": "grossAmount", "type": "u64" },
+        { "name": "personalBps", "type": "u16" },
+        { "name": "podBps", "type": "u16" }
+      ]
+    },
+    {
+      "name": "recordDailyCheckin",
+      "discriminator": [97, 70, 168, 103, 253, 173, 162, 219],
+      "accounts": [
+        { "name": "student", "writable": false, "signer": true },
+        { "name": "vault", "writable": true, "signer": false }
+      ],
+      "args": []
+    },
+    {
+      "name": "createPod",
+      "discriminator": [252, 245, 55, 16, 104, 114, 113, 1],
+      "accounts": [
+        { "name": "organizer", "writable": true, "signer": true },
+        { "name": "pod", "writable": true, "signer": false },
+        { "name": "systemProgram", "writable": false, "signer": false }
+      ],
+      "args": [{ "name": "campusName", "type": "string" }]
+    },
+    {
+      "name": "contributeToPod",
+      "discriminator": [143, 160, 203, 196, 129, 12, 39, 127],
+      "accounts": [
+        { "name": "member", "writable": true, "signer": true },
+        { "name": "pod", "writable": true, "signer": false },
+        { "name": "systemProgram", "writable": false, "signer": false }
+      ],
+      "args": [{ "name": "amount", "type": "u64" }]
+    },
+    {
+      "name": "proposePodAllocation",
+      "discriminator": [192, 180, 82, 251, 176, 11, 6, 144],
+      "accounts": [
+        { "name": "organizer", "writable": false, "signer": true },
+        { "name": "pod", "writable": true, "signer": false },
+        { "name": "recipient", "writable": false, "signer": false }
+      ],
+      "args": [
+        { "name": "amount", "type": "u64" },
+        { "name": "choice", "type": "u8" }
+      ]
+    },
+    {
+      "name": "voteOnAllocation",
+      "discriminator": [130, 87, 205, 209, 26, 98, 80, 14],
+      "accounts": [
+        { "name": "voter", "writable": true, "signer": true },
+        { "name": "pod", "writable": true, "signer": false },
+        { "name": "vote", "writable": true, "signer": false },
+        { "name": "systemProgram", "writable": false, "signer": false }
+      ],
+      "args": [
+        { "name": "proposalNonce", "type": "u64" },
+        { "name": "choice", "type": "u8" }
+      ]
+    },
+    {
+      "name": "executePodAllocation",
+      "discriminator": [119, 233, 110, 170, 51, 217, 87, 64],
+      "accounts": [
+        { "name": "organizer", "writable": false, "signer": true },
+        { "name": "pod", "writable": true, "signer": false },
+        { "name": "recipient", "writable": true, "signer": false }
+      ],
+      "args": [{ "name": "proposalNonce", "type": "u64" }]
+    },
+    {
+      "name": "writeAttestation",
+      "discriminator": [64, 83, 56, 129, 41, 140, 217, 72],
+      "accounts": [
+        { "name": "authority", "writable": true, "signer": true },
+        { "name": "attestation", "writable": true, "signer": false },
+        { "name": "systemProgram", "writable": false, "signer": false }
+      ],
+      "args": [
+        { "name": "nonce", "type": "u64" },
+        { "name": "proofHash", "type": { "array": ["u8", 32] } }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "AllowanceVault",
+      "discriminator": [152, 105, 221, 58, 34, 225, 67, 207]
+    },
+    {
+      "name": "CampusPod",
+      "discriminator": [163, 25, 218, 55, 249, 5, 4, 109]
+    },
+    {
+      "name": "PodVote",
+      "discriminator": [97, 43, 218, 40, 60, 98, 234, 93]
+    },
+    {
+      "name": "ResearchAttestation",
+      "discriminator": [218, 232, 96, 57, 12, 212, 77, 63]
+    }
+  ]
+}
