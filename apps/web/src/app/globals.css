@@ -253,6 +253,7 @@ input[type="range"] { width: 100%; margin: 12px 0 0; accent-color: #4b9267; }
 .status-row > span { display: flex; align-items: center; gap: 9px; color: #748179; font-size: 9px; }
 .status-row i { width: 7px; height: 7px; border-radius: 50%; background: #5ca675; }
 .status-row i.demo { background: #c69b58; }
+.status-row i.error { background: #c45c54; }
 .status-row strong { max-width: 65%; overflow: hidden; color: #53645a; font-size: 9px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .settings-actions { margin-top: 16px; display: flex; gap: 10px; }
 .rail-preview { margin-top: 13px; padding: 11px; border: 1px solid #f0e8d8; border-radius: 6px; color: #806f4c; background: #fcfaf4; font-size: 9px; line-height: 1.6; }
@@ -265,6 +266,10 @@ input[type="range"] { width: 100%; margin: 12px 0 0; accent-color: #4b9267; }
 .anchor-tool-block .field-label { margin-top: 10px; }
 .pod-proposal-tools { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e9efeb; }
 .pod-chain-summary { margin: 9px 0; color: #74837a; font-size: 8px; line-height: 1.6; overflow-wrap: anywhere; }
+.investment-grid { margin-top: 16px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
+.investment-grid > div { padding: 11px; border: 1px solid #e8eee9; border-radius: 6px; background: #fbfcfb; }
+.investment-grid strong { color: #4a6152; font-size: 9px; line-height: 1.5; }
+.investment-grid p { margin: 7px 0 0; color: #829087; font-size: 8px; line-height: 1.6; }
 
 .modal-backdrop { padding: 20px; position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; background: rgba(20, 39, 31, .45); backdrop-filter: blur(3px); }
 .proof-modal { width: min(590px, 100%); max-height: min(760px, 92vh); padding: 25px; overflow: auto; border: 1px solid #e5ece7; border-radius: 12px; background: white; box-shadow: 0 20px 70px rgba(20, 48, 34, .18); }
@@ -304,6 +309,7 @@ input[type="range"] { width: 100%; margin: 12px 0 0; accent-color: #4b9267; }
   .app-footer { padding-right: 25px; padding-left: 25px; }
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .two-column { grid-template-columns: 1fr; }
+  .investment-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dashboard-grid { grid-template-columns: 1fr 1fr; }
   .activity-panel { grid-column: 1 / -1; }
 }
@@ -344,6 +350,7 @@ input[type="range"] { width: 100%; margin: 12px 0 0; accent-color: #4b9267; }
   .screen-intro p { line-height: 1.6; }
   .app-footer { padding: 10px 14px 18px; gap: 10px; font-size: 7px; }
   .anchor-tools-grid { grid-template-columns: 1fr; }
+  .investment-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .modal-backdrop { padding: 10px; }
   .proof-modal { padding: 19px 15px; }
   .modal-footer { align-items: flex-start; flex-direction: column; }

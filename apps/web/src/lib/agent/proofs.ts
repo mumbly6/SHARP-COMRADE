@@ -3,7 +3,7 @@ export const proofTopics = {
     label: "Kenyan low-cash investment options",
     url: "https://www.cma.or.ke/",
     fallback:
-      "MMFs can offer low entry amounts and liquidity; compare fees, withdrawal timing, and disclosed returns. NSE shares through Ziidi Trader require eligibility (including age 18+), M-PESA access, and provider trading-window/market-hour rules; confirm current eligibility and trading times with Ziidi. SACCOs and chama pools rely on member governance and contribution schedules. CBK T-bills/T-bonds are useful yield benchmarks but have different minimums and time horizons. Solana yield/RWA concepts are not guaranteed investments, and Devnet tokens are test assets, not investment yield. Confirm current terms with regulated providers.",
+      "MMFs often have low entry points and may accrue returns daily; compare fees, liquidity, withdrawal timing, and disclosed returns. NSE shares through Ziidi Trader require eligibility (including age 18+), M-PESA access, and provider trading-window/market-hour rules; confirm current eligibility and trading times with Ziidi. SACCOs and chama pools rely on member governance and contribution schedules; dividends are not guaranteed. CBK T-bills/T-bonds are useful yield benchmarks but have different direct minimums and time horizons. Solana yield/RWA concepts carry protocol and counterparty risk; Devnet tokens are test assets, not investment yield. Confirm current terms with regulated providers.",
   },
   costs: {
     label: "Campus cost context",

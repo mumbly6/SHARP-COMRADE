@@ -52,6 +52,8 @@ type ExecutionMode =
   | "Deployed Anchor Program (Devnet)"
   | "Devnet Memo Receipt"
   | "Devnet Submission Unconfirmed"
+  | "Devnet Transaction Failed"
+  | "Action Not Executed"
   | "Local Demo State";
 
 type ActionOutcome = {
@@ -74,7 +76,11 @@ const outcomeLabel = (mode: ExecutionMode) =>
     ? "Confirmed on Devnet"
     : mode === "Devnet Submission Unconfirmed"
       ? "Submitted · confirmation unknown"
-      : "Local demo preview";
+      : mode === "Devnet Transaction Failed"
+        ? "Devnet transaction failed"
+        : mode === "Action Not Executed"
+          ? "Not executed"
+        : "Local demo preview";
 
 function Icon({ children }: { children: string }) {
   return <span className="icon" aria-hidden="true">{children}</span>;
@@ -118,6 +124,7 @@ export function SharpDashboard() {
   const [monthlyInvestment, setMonthlyInvestment] = useState(2000);
   const [annualReturn, setAnnualReturn] = useState(8);
   const [hustleCheckedIn, setHustleCheckedIn] = useState(false);
+  const [streakDays, setStreakDays] = useState(12);
   const [pool, setPool] = useState(1750);
   const [podContributionSol, setPodContributionSol] = useState("0.001");
   const [podOrganizerAddress, setPodOrganizerAddress] = useState("");
@@ -194,8 +201,8 @@ export function SharpDashboard() {
     }
     if (actionPendingRef.current) {
       return {
-        mode: "Local Demo State",
-        detail: "Another wallet action is already awaiting completion.",
+        mode: "Action Not Executed",
+        detail: "Another wallet action is already awaiting completion; no transaction or local action was made.",
       };
     }
     actionPendingRef.current = true;
@@ -228,8 +235,10 @@ export function SharpDashboard() {
           ? error.message
           : "Anchor transaction failed.";
       const outcome = {
-        mode: submitted && !error.confirmed
-          ? "Devnet Submission Unconfirmed" as const
+        mode: submitted
+          ? error.confirmed
+            ? "Devnet Transaction Failed" as const
+            : "Devnet Submission Unconfirmed" as const
           : "Local Demo State" as const,
         detail,
       };
@@ -251,17 +260,31 @@ export function SharpDashboard() {
     );
     const unconfirmed = outcome.mode === "Devnet Submission Unconfirmed";
     if (unconfirmed) setCheckinUnconfirmed(true);
-    else setHustleCheckedIn(true);
+    else if (
+      outcome.mode === "Deployed Anchor Program (Devnet)" ||
+      outcome.mode === "Local Demo State"
+    ) {
+      setHustleCheckedIn(true);
+      setStreakDays((days) => days + 1);
+    }
     addActivity(
       "Daily wealth check-in",
       `Micro-save habit · ${outcomeLabel(outcome.mode)}`,
-      unconfirmed ? "Pending" : "Checked in",
+      unconfirmed
+        ? "Pending"
+        : outcome.mode === "Devnet Transaction Failed" ||
+            outcome.mode === "Action Not Executed"
+          ? "Not recorded"
+          : "Checked in",
     );
     setNotice(
       outcome.mode === "Deployed Anchor Program (Devnet)"
         ? `${outcome.detail} No money was transferred.`
         : outcome.mode === "Devnet Submission Unconfirmed"
           ? `${outcome.detail} Inspect the transaction before trying again.`
+          : outcome.mode === "Devnet Transaction Failed" ||
+              outcome.mode === "Action Not Executed"
+            ? outcome.detail
           : `${outcome.detail} Local habit check-in recorded; no money was transferred.`,
     );
   };
@@ -447,7 +470,11 @@ export function SharpDashboard() {
         ? `${result.reason} Request recorded on Devnet in KSh accounting units; it does not transfer funds. The research context stays in this browser.`
         : outcome.mode === "Devnet Submission Unconfirmed"
           ? `${outcome.detail} Inspect the signature before retrying; research context remains browser-only.`
-          : `${result.reason} Request recorded in local demo state. ${outcome.detail}`,
+          : outcome.mode === "Devnet Transaction Failed"
+            ? `${outcome.detail} No local request was recorded; research context remains browser-only.`
+            : outcome.mode === "Action Not Executed"
+              ? outcome.detail
+            : `${result.reason} Request recorded in local demo state. ${outcome.detail}`,
     );
   };
 
@@ -468,7 +495,9 @@ export function SharpDashboard() {
       `Personal wealth / pod / available · ${outcomeLabel(outcome.mode)}`,
       outcome.mode === "Devnet Submission Unconfirmed"
         ? "Pending"
-        : `+ ${money(split.personal + split.pod)}`,
+        : outcome.mode === "Devnet Transaction Failed"
+          ? "Failed"
+          : `+ ${money(split.personal + split.pod)}`,
     );
     setNotice(
       `${money(split.personal)} to personal wealth, ${money(split.pod)} to pod, ${money(split.available)} available. ${outcome.mode === "Deployed Anchor Program (Devnet)" ? "The Anchor instruction records KSh accounting totals only; no SOL was transferred." : outcome.mode === "Devnet Submission Unconfirmed" ? outcome.detail : `No transfer was made. ${outcome.detail}`}`,
@@ -488,8 +517,9 @@ export function SharpDashboard() {
     setPodStatusLoading(true);
     try {
       const state = await readPodOnChainSummary(wallet, organizer);
+      setVotes(Number(state.votes[0] + state.votes[1]));
       setPodChainSummary(
-        `On-chain pod · ${state.totalContributions.toString()} lamports contributed · proposal #${state.nonce.toString()} ${state.executed ? "closed" : "active"} · ${state.votes[0].toString()} MMF / ${state.votes[1].toString()} buffer votes · ${state.isMember ? "connected wallet is a member" : "connected wallet is not a member"}`,
+        `On-chain pod · ${state.totalContributions.toString()} lamports contributed · proposal #${state.nonce.toString()} ${state.executed ? "closed" : "active"} · ${state.proposalAmount.toString()} lamports proposed · ${state.votes[0].toString()} MMF / ${state.votes[1].toString()} buffer votes · ${state.isMember ? "connected wallet is a member" : "connected wallet is not a member"}`,
       );
     } catch (error) {
       setPodChainSummary(error instanceof Error ? error.message : "Could not read on-chain pod state.");
@@ -516,7 +546,7 @@ export function SharpDashboard() {
     }
     if (outcome.mode === "Devnet Submission Unconfirmed") {
       setVoteUnconfirmed(true);
-    } else {
+    } else if (outcome.mode !== "Devnet Transaction Failed") {
       setHasVoted(true);
     }
     if (outcome.mode === "Local Demo State") {
@@ -527,22 +557,31 @@ export function SharpDashboard() {
         ? `Vote for ${choice} recorded on Devnet. Allocation is not executed by voting.`
         : outcome.mode === "Devnet Submission Unconfirmed"
           ? `${outcome.detail} Inspect the signature before retrying.`
-          : `${outcome.detail} Your vote was recorded in local demo state; allocation was not executed.`,
+          : outcome.mode === "Devnet Transaction Failed" ||
+              outcome.mode === "Action Not Executed"
+            ? outcome.detail
+            : `${outcome.detail} Your vote was recorded in local demo state; allocation was not executed.`,
     );
     addActivity(
       "KU Micro-Wealth Pod vote",
       `Strategy: ${choice} · ${outcomeLabel(outcome.mode)}`,
-      outcome.mode === "Devnet Submission Unconfirmed" ? "Pending" : "Vote recorded",
+      outcome.mode === "Devnet Submission Unconfirmed"
+        ? "Pending"
+        : outcome.mode === "Devnet Transaction Failed"
+          ? "Failed"
+          : "Vote recorded",
     );
   };
 
   const contribute = async () => {
-    const solAmount = Number(podContributionSol);
-    if (!Number.isFinite(solAmount) || solAmount <= 0 || solAmount > 100) {
-      setNotice("Enter a SOL contribution greater than zero and no more than 100 SOL.");
+    let lamports: bigint;
+    try {
+      lamports = solToLamports(podContributionSol);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Enter a valid SOL contribution.");
       return;
     }
-    const lamports = BigInt(Math.round(solAmount * 1_000_000_000));
+    const solAmount = Number(podContributionSol);
     const outcome = await runAnchorAction("KU pod contribution", () =>
       submitPodContribution(
         wallet!,
@@ -561,13 +600,21 @@ export function SharpDashboard() {
       `Kenyatta University · ${outcomeLabel(outcome.mode)}`,
       outcome.mode === "Deployed Anchor Program (Devnet)"
         ? `+ ${solAmount} SOL`
-        : outcome.mode === "Devnet Submission Unconfirmed" ? "Pending" : `+ ${money(100)}`,
+        : outcome.mode === "Devnet Submission Unconfirmed"
+          ? "Pending"
+          : outcome.mode === "Devnet Transaction Failed"
+            ? "Failed"
+            : `+ ${money(100)}`,
     );
     setNotice(outcome.mode === "Deployed Anchor Program (Devnet)"
       ? `${solAmount} Devnet SOL contribution confirmed in the KU pod. This is a real transfer.`
       : outcome.mode === "Devnet Submission Unconfirmed"
         ? `${outcome.detail} Inspect the signature before retrying.`
-        : `KSh 100 added to the local demo pool; no funds moved. ${outcome.detail}`);
+        : outcome.mode === "Devnet Transaction Failed"
+          ? `${outcome.detail} No local contribution was recorded.`
+          : outcome.mode === "Action Not Executed"
+            ? outcome.detail
+          : `KSh 100 added to the local demo pool; no funds moved. ${outcome.detail}`);
   };
 
   const targetStudent = () => vaultStudentAddress.trim() || walletAddress;
@@ -979,15 +1026,30 @@ export function SharpDashboard() {
                   <small className="form-footnote">Anchor records the KSh split totals only; no income or funds are transferred.</small>
                 </article>
                 <article className="panel">
-                  <div className="panel-heading"><div><h2>Daily wealth habit</h2><p>Start with a small, repeatable action</p></div><span className="streak-badge">✦ 12 day streak</span></div>
+                  <div className="panel-heading"><div><h2>Daily wealth habit</h2><p>Start with a small, repeatable action</p></div><span className="streak-badge">✦ Seeded demo · {streakDays} days</span></div>
                   <div className="habit-setting"><span className="habit-setting-icon">◷</span><span><strong>Micro-save target</strong><small>Auto-save reminder · not an automatic transfer</small></span><strong>{money(100)}<small>/ day</small></strong></div>
                   <div className="habit-progress"><span style={{ width: "71%" }} /></div>
                   <div className="habit-foot"><span>{weeklyCheckins} / 7 check-ins this week</span><button className="text-button" disabled={hustleCheckedIn || checkinUnconfirmed || actionPending} onClick={() => void recordDailyCheckIn()}>{hustleCheckedIn ? "Checked in ✓" : checkinUnconfirmed ? "Confirmation pending" : actionPending ? "Submitting…" : "Check in today →"}</button></div>
+                  <small className="form-footnote">Monthly scorecard below is illustrative demo data; the connected check-in records only the on-chain habit event.</small>
                   <div className="scorecard">
                     <div><small>MONTHLY CONSISTENCY</small><b>78%</b></div><div><small>SAVINGS RATE</small><b>16.7%</b></div><div><small>EMERGENCY BUFFER</small><b>1.2 mo</b></div>
                   </div>
                 </article>
               </div>
+              <article className="panel investment-map">
+                <div className="panel-heading">
+                  <div><h2>Kenyan low-cash investment map</h2><p>Compare constraints before choosing; all live terms require provider verification.</p></div>
+                  <button className="text-button" onClick={() => void loadProof("market")}>Research current context →</button>
+                </div>
+                <div className="investment-grid">
+                  <div><strong>Money Market Funds</strong><p>Low starting amounts; compare fees, liquidity, withdrawal timing, and daily accrual terms.</p></div>
+                  <div><strong>NSE shares · Ziidi Trader</strong><p>Eligibility includes age 18+; check M-PESA access, trading windows, and provider rules.</p></div>
+                  <div><strong>SACCOs & campus chama</strong><p>Peer accountability and scheduled contributions; governance and dividends vary.</p></div>
+                  <div><strong>CBK T-bills / T-bonds</strong><p>Useful benchmark; direct minimums, auction schedules, and time horizons differ.</p></div>
+                  <div><strong>Solana yield / RWA</strong><p>Protocol and counterparty risk apply. Devnet SOL and test assets have no investment yield.</p></div>
+                </div>
+                <small className="form-footnote">Illustrative comparison only—not financial advice. Confirm current terms with regulated providers.</small>
+              </article>
               <article className="panel projection-panel">
                 <div className="panel-heading"><div><h2>What could consistency become?</h2><p>Illustrative projection · no yield is guaranteed</p></div><span className="projection-tag">COMPOUNDING SIMULATOR</span></div>
                 <div className="projection-controls">
@@ -1008,7 +1070,7 @@ export function SharpDashboard() {
                 <StatCard label="POD BALANCE" amount={money(pool)} note="Simulated · not on-chain" tone="mint" />
                 <StatCard label="ACTIVE MEMBERS" amount="5 students" note="Kenyatta University · Demo" tone="blue" />
                 <StatCard label="YOUR CONTRIBUTIONS" amount={money(350)} note="Illustrative micro-stakes" tone="purple" />
-                <StatCard label="OPEN STRATEGY VOTE" amount="01" note={`${votes} of 5 members voted`} tone="orange" />
+                <StatCard label="DEMO STRATEGY VOTE" amount="Preview" note={`${votes} of 5 demo votes`} tone="orange" />
               </div>
               <div className="two-column">
                 <article className="panel">
@@ -1037,10 +1099,9 @@ export function SharpDashboard() {
                 </article>
                 <article className="panel vote-panel">
                   <div className="panel-heading"><div><h2>Allocation vote</h2><p>Vote on a shared learning strategy · demo totals only</p></div><span className="vote-count">{votes}/5 votes</span></div>
-                  <button className={`vote-option ${voteChoice === "mmf" ? "selected" : ""}`} onClick={() => setVoteChoice("mmf")}><span className={voteChoice === "mmf" ? "radio-dot" : "radio-empty"} /><span><strong>Compare low-minimum MMFs</strong><small>Research fees, minimums and withdrawal terms</small></span><b>60%</b></button>
-                  <button className={`vote-option ${voteChoice === "buffer" ? "selected" : ""}`} onClick={() => setVoteChoice("buffer")}><span className={voteChoice === "buffer" ? "radio-dot" : "radio-empty"} /><span><strong>Build the emergency buffer</strong><small>Keep a portion liquid for member needs</small></span><b>40%</b></button>
-                  <div className="vote-bar"><span /></div>
-                  <div className="privacy-note"><span>i</span><p><strong>Voting is a preview</strong><br />Member preferences are recorded in this browser session; the allocation has not been executed on-chain.</p></div>
+                  <button className={`vote-option ${voteChoice === "mmf" ? "selected" : ""}`} onClick={() => setVoteChoice("mmf")}><span className={voteChoice === "mmf" ? "radio-dot" : "radio-empty"} /><span><strong>Compare low-minimum MMFs</strong><small>Research fees, minimums and withdrawal terms</small></span><b>A</b></button>
+                  <button className={`vote-option ${voteChoice === "buffer" ? "selected" : ""}`} onClick={() => setVoteChoice("buffer")}><span className={voteChoice === "buffer" ? "radio-dot" : "radio-empty"} /><span><strong>Build the emergency buffer</strong><small>Keep a portion liquid for member needs</small></span><b>B</b></button>
+                  <div className="privacy-note"><span>i</span><p><strong>Demo data is separate from chain data</strong><br />Seeded members and pool figures are local only. With a deployed program, your vote is an Anchor transaction; voting does not execute an allocation.</p></div>
                   <button className="button-primary full-button" onClick={() => void castVote()} disabled={hasVoted || voteUnconfirmed || actionPending}>{hasVoted ? "Vote recorded" : voteUnconfirmed ? "Confirmation pending · inspect transaction" : actionPending ? "Submitting…" : `Vote for ${voteChoice === "mmf" ? "MMF research" : "the emergency buffer"} →`}</button>
                 </article>
               </div>
@@ -1077,7 +1138,7 @@ export function SharpDashboard() {
                 <StatusRow label="Program ID" value={PROGRAM_ID} status={anchorStatus.startsWith("Executable") ? "ready" : "demo"} />
                 <StatusRow label="Anchor deployment" value={anchorStatus} status={anchorStatus.startsWith("Executable") ? "ready" : "demo"} />
                 <StatusRow label="Guardian vault owner" value={process.env.NEXT_PUBLIC_KIPAWAGUARD_GUARDIAN_ADDRESS || "Connected wallet (self-managed vault)"} status={process.env.NEXT_PUBLIC_KIPAWAGUARD_GUARDIAN_ADDRESS ? "ready" : "demo"} />
-                <StatusRow label="Latest action execution" value={`${actionStatus.mode} · ${actionStatus.detail}`} status={actionStatus.mode === "Local Demo State" ? "demo" : "ready"} />
+                <StatusRow label="Latest action execution" value={`${actionStatus.mode} · ${actionStatus.detail}`} status={actionStatus.mode === "Local Demo State" ? "demo" : actionStatus.mode === "Devnet Submission Unconfirmed" || actionStatus.mode === "Devnet Transaction Failed" || actionStatus.mode === "Action Not Executed" ? "error" : "ready"} />
                 <StatusRow label="Firecrawl" value={proof?.status === "live" ? "Live Firecrawl response received" : "Cached fallback available · key optional"} status={proof?.status === "live" ? "ready" : "demo"} />
                 <StatusRow label="Latest transaction" value={latestTx ? `${latestTxStatus} · ${latestTx}` : "No Devnet transaction yet"} status={latestTxStatus === "confirmed" ? "ready" : "demo"} />
                 <div className="settings-actions"><button className="button-primary" onClick={connectWallet}>Connect wallet</button><button className="subtle-button" onClick={() => loadProof("costs")}>Test Firecrawl / fallback</button><button className="subtle-button" onClick={previewKenyanRail}>Preview M-PESA / MMF rail</button></div>
@@ -1129,6 +1190,6 @@ function DemoBanner({ onClick }: { onClick: () => void }) {
   return <button className="demo-banner" onClick={onClick}><span className="demo-banner-icon">✦</span><span><strong>Made for real life, built for long-term wealth.</strong><small>Devnet demo · KSh figures are illustrative · Off-chain rails are not real transfers</small></span><span className="banner-arrow">→</span></button>;
 }
 
-function StatusRow({ label, value, status }: { label: string; value: string; status: "ready" | "demo" }) {
+function StatusRow({ label, value, status }: { label: string; value: string; status: "ready" | "demo" | "error" }) {
   return <div className="status-row"><span><i className={status} />{label}</span><strong title={value}>{value}</strong></div>;
 }

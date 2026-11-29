@@ -1,5 +1,6 @@
 const rpcMethods = new Set([
   "getVersion",
+  "getGenesisHash",
   "getLatestBlockhash",
   "getBlockHeight",
   "getSignatureStatuses",
