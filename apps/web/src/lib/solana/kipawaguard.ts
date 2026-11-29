@@ -7,6 +7,7 @@ import {
 } from "@solana/web3.js";
 import idl from "./kipawaguard.idl.json";
 import {
+  assertDevnetConnection,
   CLUSTER,
   createSolanaConnection,
   PROGRAM_ID,
@@ -90,18 +91,8 @@ export async function getAnchorReadiness(): Promise<AnchorReadiness> {
     return { available: false, message: "The configured program ID is still the placeholder." };
   }
   try {
-    if (!programId.equals(new PublicKey(idl.address))) {
-      return {
-        available: false,
-        message: "The configured program ID does not match the checked-in Anchor IDL address.",
-      };
-    }
-  } catch {
-    return { available: false, message: "The checked-in Anchor IDL address is invalid." };
-  }
-
-  try {
     const connection = await createSolanaConnection();
+    await assertDevnetConnection(connection);
     const program = await connection.getAccountInfo(programId, "confirmed");
     if (!program?.executable) {
       return { available: false, message: "No executable KiPaWaguard program is deployed at this ID." };
@@ -183,46 +174,6 @@ function derivePod(programId: PublicKey, organizer: PublicKey) {
   )[0];
 }
 
-function deriveAttestation(programId: PublicKey, authority: PublicKey, nonce: bigint) {
-  const nonceBytes = Buffer.alloc(8);
-  nonceBytes.writeBigUInt64LE(nonce);
-  return PublicKey.findProgramAddressSync(
-    [ATTESTATION_SEED, authority.toBuffer(), nonceBytes],
-    programId,
-  )[0];
-}
-
-export function solToLamports(value: string, maximumSol = 100): bigint {
-  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,9})?$/.test(value)) {
-    throw new Error("Enter a SOL amount with up to 9 decimal places.");
-  }
-  const [whole, fraction = ""] = value.split(".");
-  const lamports =
-    BigInt(whole) * LAMPORTS_PER_SOL +
-    BigInt(fraction.padEnd(9, "0") || "0");
-  if (lamports <= BigInt(0) || lamports > BigInt(maximumSol) * LAMPORTS_PER_SOL) {
-    throw new Error(`Enter an amount greater than zero and no more than ${maximumSol} SOL.`);
-  }
-  return lamports;
-}
-
-function publicKey(value: string, label: string) {
-  try {
-    return new PublicKey(value);
-  } catch {
-    throw new Error(`Enter a valid ${label} public key.`);
-  }
-}
-
-function deriveAttestation(programId: PublicKey, authority: PublicKey, nonce: bigint) {
-  const nonceBytes = Buffer.alloc(8);
-  nonceBytes.writeBigUInt64LE(nonce);
-  return PublicKey.findProgramAddressSync(
-    [ATTESTATION_SEED, authority.toBuffer(), nonceBytes],
-    programId,
-  )[0];
-}
-
 export function solToLamports(value: string, maximumSol = 100): bigint {
   if (!/^(?:0|[1-9]\d*)(?:\.\d{1,9})?$/.test(value)) {
     throw new Error("Enter a SOL amount with up to 9 decimal places.");
@@ -252,7 +203,11 @@ function verifyVaultAccount(
   student: PublicKey,
 ) {
   const discriminator = accountDiscriminators.get("AllowanceVault");
-  if (!account.owner.equals(programId) || !discriminator || !account.data.subarray(0, 8).equals(discriminator)) {
+  if (
+    !account.owner.equals(programId) ||
+    !discriminator ||
+    !account.data.subarray(0, 8).equals(discriminator)
+  ) {
     throw new Error("The derived allowance address is not a compatible KiPaWaguard vault.");
   }
   if (
@@ -264,12 +219,22 @@ function verifyVaultAccount(
   }
 }
 
+function deriveAttestation(programId: PublicKey, authority: PublicKey, nonce: bigint) {
+  const nonceBytes = Buffer.alloc(8);
+  nonceBytes.writeBigUInt64LE(nonce);
+  return PublicKey.findProgramAddressSync(
+    [ATTESTATION_SEED, authority.toBuffer(), nonceBytes],
+    programId,
+  )[0];
+}
+
 async function submit(
   wallet: InjectedWallet,
   instructionsToSend: TransactionInstruction[],
 ): Promise<string> {
   const connection = await createSolanaConnection();
   const payer = walletKey(wallet);
+  await assertDevnetConnection(connection);
   const { blockhash, lastValidBlockHeight } =
     await connection.getLatestBlockhash("confirmed");
   const transaction = new Transaction({

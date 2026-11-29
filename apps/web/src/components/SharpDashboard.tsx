@@ -96,6 +96,7 @@ export function SharpDashboard() {
   const [hustleCheckedIn, setHustleCheckedIn] = useState(false);
   const [pool, setPool] = useState(1750);
   const [podContributionSol, setPodContributionSol] = useState("0.001");
+  const [podOrganizerAddress, setPodOrganizerAddress] = useState("");
   const [votes, setVotes] = useState(3);
   const [hasVoted, setHasVoted] = useState(false);
   const [voteChoice, setVoteChoice] = useState<"mmf" | "buffer">("mmf");
@@ -403,7 +404,11 @@ export function SharpDashboard() {
     }
     const choice = voteChoice === "mmf" ? "MMF research" : "emergency buffer";
     const outcome = await runAnchorAction("KU pod allocation vote", () =>
-      submitPodVote(wallet!, voteChoice === "mmf" ? 0 : 1),
+      submitPodVote(
+        wallet!,
+        podOrganizerAddress.trim() || walletAddress,
+        voteChoice === "mmf" ? 0 : 1,
+      ),
     );
     setHasVoted(true);
     if (outcome.mode === "Local Demo State") {
@@ -425,7 +430,11 @@ export function SharpDashboard() {
     }
     const lamports = BigInt(Math.round(solAmount * 1_000_000_000));
     const outcome = await runAnchorAction("KU pod contribution", () =>
-      submitPodContribution(wallet!, lamports),
+      submitPodContribution(
+        wallet!,
+        podOrganizerAddress.trim() || walletAddress,
+        lamports,
+      ),
     );
     if (outcome.mode === "Local Demo State") {
       setPool((value) => value + 100);
@@ -679,6 +688,9 @@ export function SharpDashboard() {
                   <div className="panel-heading"><div><h2>KU Micro-Wealth Pod</h2><p>Student-governed · Kenyatta University</p></div><span className="status-badge">Demo pod</span></div>
                   <div className="pool-total"><span>Current simulated pool</span><strong>{money(pool)}</strong><small>5 members contributing KSh 100–500 monthly</small></div>
                   <div className="member-list">{["Amani M.", "Brian K.", "Faith W.", "Kevin O.", "Njeri M."].map((name, index) => <div className="member-row" key={name}><span className={`member-avatar member-${index}`}>{name.split(" ").map((part) => part[0]).join("")}</span><span>{name}<small>{index === 0 ? "You · Member" : "Member"}</small></span><strong>{money([350, 500, 300, 400, 200][index])}</strong></div>)}</div>
+                  <label className="field-label" htmlFor="pod-organizer">ON-CHAIN POD ORGANIZER ADDRESS</label>
+                  <input id="pod-organizer" value={podOrganizerAddress} onChange={(event) => setPodOrganizerAddress(event.target.value)} placeholder={walletAddress || "Defaults to connected wallet"} />
+                  <small className="form-footnote">Leave blank to use your connected wallet as organizer. The address must identify an initialized pod to vote.</small>
                   <label className="field-label" htmlFor="pod-sol-amount">DEVNET SOL CONTRIBUTION (REAL TRANSFER IF ANCHOR IS DEPLOYED)</label>
                   <input id="pod-sol-amount" type="number" min="0.000000001" max="100" step="0.001" value={podContributionSol} onChange={(event) => setPodContributionSol(event.target.value)} />
                   <button className="button-primary full-button" disabled={actionPending} onClick={() => void contribute()}>{actionPending ? "Submitting…" : walletAddress ? `Try ${podContributionSol || "0"} SOL Devnet contribution` : "Preview KSh 100 contribution"} <span>→</span></button>

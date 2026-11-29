@@ -28,8 +28,9 @@ export const CLUSTER =
 export const PROGRAM_ID =
   process.env.NEXT_PUBLIC_KIPAWAGUARD_PROGRAM_ID ||
   "11111111111111111111111111111111";
+const DEVNET_GENESIS_HASH = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1";
 export const explorerUrl = (signature: string) =>
-  `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
+  `https://explorer.solana.com/tx/${signature}?cluster=${encodeURIComponent(CLUSTER)}`;
 
 async function getRpcConfig() {
   const response = await fetch("/api/solana/rpc-config", { cache: "no-store" });
@@ -51,9 +52,20 @@ export async function createSolanaConnection() {
   return new Connection(config.endpoint, "confirmed");
 }
 
+export async function assertDevnetConnection(connection: Connection) {
+  if (CLUSTER.toLowerCase() !== "devnet") {
+    throw new Error("Transactions are only enabled on Solana Devnet.");
+  }
+  const genesisHash = await connection.getGenesisHash();
+  if (genesisHash !== DEVNET_GENESIS_HASH) {
+    throw new Error("The configured RPC endpoint is not connected to Solana Devnet.");
+  }
+}
+
 export async function checkSolanaRpc() {
   const config = await getRpcConfig();
   const connection = new Connection(config.endpoint, "confirmed");
+  await assertDevnetConnection(connection);
   await connection.getVersion();
   return config;
 }
@@ -64,6 +76,7 @@ export async function writeMemoAttestation(
 ) {
   const payer = new PublicKey(wallet.publicKey?.toString() || "");
   const connection = await createSolanaConnection();
+  await assertDevnetConnection(connection);
   const memoProgram = new PublicKey(
     "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
   );
