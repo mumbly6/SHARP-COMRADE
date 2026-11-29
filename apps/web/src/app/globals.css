@@ -141,12 +141,6 @@ a { color: inherit; }
 .activity-copy strong { display: block; overflow: hidden; color: #45554d; font-size: 9px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .activity-copy small { margin-top: 4px; display: block; color: #9aa39e; font-size: 8px; }
 .activity-amount { color: #50665a; font-size: 9px; font-weight: 700; white-space: nowrap; }
-.demo-banner { width: 100%; margin-top: 14px; padding: 13px 15px; display: flex; align-items: center; gap: 11px; border: 1px solid #e4eee6; border-radius: 8px; color: #43594c; background: #f3f8f3; text-align: left; }
-.demo-banner:hover { border-color: #bfd8c6; background: #edf6ef; }
-.demo-banner-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: #669574; background: white; }
-.demo-banner strong, .demo-banner small { display: block; }
-.demo-banner strong { font-size: 9px; }
-.demo-banner small { margin-top: 4px; color: #899890; font-size: 8px; }
 .banner-arrow { margin-left: auto; color: #72917c; font-size: 16px; }
 
 .notice { margin-bottom: 15px; padding: 11px 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #dcebe0; border-radius: 6px; color: #476d54; background: #f2f8f3; font-size: 10px; line-height: 1.5; }
@@ -251,7 +245,7 @@ input[type="range"] { width: 100%; margin: 12px 0 0; accent-color: #4b9267; }
 .status-row { min-height: 50px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-bottom: 1px solid #eff2f0; }
 .status-row > span { display: flex; align-items: center; gap: 9px; color: #748179; font-size: 9px; }
 .status-row i { width: 7px; height: 7px; border-radius: 50%; background: #5ca675; }
-.status-row i.demo { background: #c69b58; }
+.status-row i.local { background: #c69b58; }
 .status-row strong { max-width: 65%; overflow: hidden; color: #53645a; font-size: 9px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .settings-actions { margin-top: 16px; display: flex; gap: 10px; }
 .rail-preview { margin-top: 13px; padding: 11px; border: 1px solid #f0e8d8; border-radius: 6px; color: #806f4c; background: #fcfaf4; font-size: 9px; line-height: 1.6; }
