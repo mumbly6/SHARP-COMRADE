@@ -36,13 +36,22 @@ const CAMPUS_NAME = "Kenyatta University KU Micro-Wealth Pod";
 const POD_SEED = Buffer.from("campus-pod");
 const VAULT_SEED = Buffer.from("allowance");
 const VOTE_SEED = Buffer.from("pod-vote");
+const ATTESTATION_SEED = Buffer.from("research-proof");
+const LAMPORTS_PER_SOL = BigInt(1_000_000_000);
 
 export type AnchorAction =
   | "requestReallocation"
+  | "approveReallocation"
   | "recordGigIncome"
   | "recordDailyCheckin"
+  | "recordSpend"
+  | "fundVault"
+  | "initializeVault"
   | "contributeToPod"
-  | "voteOnAllocation";
+  | "proposePodAllocation"
+  | "voteOnAllocation"
+  | "executePodAllocation"
+  | "writeAttestation";
 
 export type AnchorReadiness = {
   available: boolean;
@@ -79,6 +88,16 @@ export async function getAnchorReadiness(): Promise<AnchorReadiness> {
   }
   if (programId.equals(SystemProgram.programId)) {
     return { available: false, message: "The configured program ID is still the placeholder." };
+  }
+  try {
+    if (!programId.equals(new PublicKey(idl.address))) {
+      return {
+        available: false,
+        message: "The configured program ID does not match the checked-in Anchor IDL address.",
+      };
+    }
+  } catch {
+    return { available: false, message: "The checked-in Anchor IDL address is invalid." };
   }
 
   try {
@@ -164,6 +183,87 @@ function derivePod(programId: PublicKey, organizer: PublicKey) {
   )[0];
 }
 
+function deriveAttestation(programId: PublicKey, authority: PublicKey, nonce: bigint) {
+  const nonceBytes = Buffer.alloc(8);
+  nonceBytes.writeBigUInt64LE(nonce);
+  return PublicKey.findProgramAddressSync(
+    [ATTESTATION_SEED, authority.toBuffer(), nonceBytes],
+    programId,
+  )[0];
+}
+
+export function solToLamports(value: string, maximumSol = 100): bigint {
+  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,9})?$/.test(value)) {
+    throw new Error("Enter a SOL amount with up to 9 decimal places.");
+  }
+  const [whole, fraction = ""] = value.split(".");
+  const lamports =
+    BigInt(whole) * LAMPORTS_PER_SOL +
+    BigInt(fraction.padEnd(9, "0") || "0");
+  if (lamports <= BigInt(0) || lamports > BigInt(maximumSol) * LAMPORTS_PER_SOL) {
+    throw new Error(`Enter an amount greater than zero and no more than ${maximumSol} SOL.`);
+  }
+  return lamports;
+}
+
+function publicKey(value: string, label: string) {
+  try {
+    return new PublicKey(value);
+  } catch {
+    throw new Error(`Enter a valid ${label} public key.`);
+  }
+}
+
+function deriveAttestation(programId: PublicKey, authority: PublicKey, nonce: bigint) {
+  const nonceBytes = Buffer.alloc(8);
+  nonceBytes.writeBigUInt64LE(nonce);
+  return PublicKey.findProgramAddressSync(
+    [ATTESTATION_SEED, authority.toBuffer(), nonceBytes],
+    programId,
+  )[0];
+}
+
+export function solToLamports(value: string, maximumSol = 100): bigint {
+  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,9})?$/.test(value)) {
+    throw new Error("Enter a SOL amount with up to 9 decimal places.");
+  }
+  const [whole, fraction = ""] = value.split(".");
+  const lamports =
+    BigInt(whole) * LAMPORTS_PER_SOL +
+    BigInt(fraction.padEnd(9, "0") || "0");
+  if (lamports <= BigInt(0) || lamports > BigInt(maximumSol) * LAMPORTS_PER_SOL) {
+    throw new Error(`Enter an amount greater than zero and no more than ${maximumSol} SOL.`);
+  }
+  return lamports;
+}
+
+function publicKey(value: string, label: string) {
+  try {
+    return new PublicKey(value);
+  } catch {
+    throw new Error(`Enter a valid ${label} public key.`);
+  }
+}
+
+function verifyVaultAccount(
+  account: { owner: PublicKey; data: Buffer },
+  programId: PublicKey,
+  guardian: PublicKey,
+  student: PublicKey,
+) {
+  const discriminator = accountDiscriminators.get("AllowanceVault");
+  if (!account.owner.equals(programId) || !discriminator || !account.data.subarray(0, 8).equals(discriminator)) {
+    throw new Error("The derived allowance address is not a compatible KiPaWaguard vault.");
+  }
+  if (
+    account.data.length < 72 ||
+    !account.data.subarray(8, 40).equals(guardian.toBuffer()) ||
+    !account.data.subarray(40, 72).equals(student.toBuffer())
+  ) {
+    throw new Error("The on-chain allowance vault does not match the selected guardian and student.");
+  }
+}
+
 async function submit(
   wallet: InjectedWallet,
   instructionsToSend: TransactionInstruction[],
@@ -227,11 +327,7 @@ export async function submitStudentAction(
   let guardian = owner;
   const configuredGuardian = process.env.NEXT_PUBLIC_KIPAWAGUARD_GUARDIAN_ADDRESS;
   if (configuredGuardian) {
-    try {
-      guardian = new PublicKey(configuredGuardian);
-    } catch {
-      throw new Error("The configured guardian public key is invalid.");
-    }
+    guardian = publicKey(configuredGuardian, "configured guardian");
   }
   const vault = deriveVault(programId, guardian, owner);
   const existing = await connection.getAccountInfo(vault, "confirmed");
@@ -240,9 +336,7 @@ export async function submitStudentAction(
       "No initialized allowance vault matches this student and guardian. Ask the guardian to initialize it first.",
     );
   }
-  if (!existing.owner.equals(programId)) {
-    throw new Error("The derived allowance address is not owned by KiPaWaguard.");
-  }
+  verifyVaultAccount(existing, programId, guardian, owner);
 
   const instruction = buildInstruction(
     name,
@@ -253,18 +347,114 @@ export async function submitStudentAction(
   return submit(wallet, [instruction]);
 }
 
+export async function submitInitializeVault(
+  wallet: InjectedWallet,
+  studentAddress: string,
+  categoryBudgets: bigint[],
+) {
+  if (categoryBudgets.length !== 4 || categoryBudgets.some((budget) => budget < BigInt(0))) {
+    throw new Error("Provide four non-negative category caps in lamports.");
+  }
+  const { programId, owner: guardian } = await requireProgram(wallet);
+  const student = publicKey(studentAddress, "student");
+  const vault = deriveVault(programId, guardian, student);
+  const connection = await createSolanaConnection();
+  if (await connection.getAccountInfo(vault, "confirmed")) {
+    throw new Error("An allowance vault already exists for this guardian and student.");
+  }
+  return submit(wallet, [
+    buildInstruction(
+      "initializeVault",
+      [categoryBudgets],
+      { guardian, student, vault, systemProgram: SystemProgram.programId },
+      programId,
+    ),
+  ]);
+}
+
+export async function submitFundVault(
+  wallet: InjectedWallet,
+  studentAddress: string,
+  amountLamports: bigint,
+) {
+  if (amountLamports <= BigInt(0)) throw new Error("Enter a positive SOL funding amount.");
+  const { programId, owner: guardian } = await requireProgram(wallet);
+  const student = publicKey(studentAddress, "student");
+  const vault = deriveVault(programId, guardian, student);
+  return submit(wallet, [
+    buildInstruction(
+      "fundVault",
+      [amountLamports],
+      { guardian, vault, systemProgram: SystemProgram.programId },
+      programId,
+    ),
+  ]);
+}
+
+export async function submitApproveReallocation(
+  wallet: InjectedWallet,
+  studentAddress: string,
+  category: number,
+  newMonthlyCapLamports: bigint,
+) {
+  if (!Number.isInteger(category) || category < 0 || category > 3) {
+    throw new Error("Choose one of the four allowance categories.");
+  }
+  const { programId, owner: guardian } = await requireProgram(wallet);
+  const student = publicKey(studentAddress, "student");
+  const vault = deriveVault(programId, guardian, student);
+  return submit(wallet, [
+    buildInstruction(
+      "approveReallocation",
+      [category, newMonthlyCapLamports],
+      { guardian, vault },
+      programId,
+    ),
+  ]);
+}
+
+export async function submitRecordSpend(
+  wallet: InjectedWallet,
+  guardianAddress: string,
+  recipientAddress: string,
+  category: number,
+  amountLamports: bigint,
+) {
+  if (!Number.isInteger(category) || category < 0 || category > 3) {
+    throw new Error("Choose one of the four allowance categories.");
+  }
+  if (amountLamports <= BigInt(0)) throw new Error("Enter a positive SOL spend amount.");
+  const { programId, owner: student } = await requireProgram(wallet);
+  const guardian = publicKey(guardianAddress, "guardian");
+  const recipient = publicKey(recipientAddress, "recipient");
+  const vault = deriveVault(programId, guardian, student);
+  return submit(wallet, [
+    buildInstruction(
+      "recordSpend",
+      [category, amountLamports],
+      { student, vault, recipient },
+      programId,
+    ),
+  ]);
+}
+
 export async function submitPodContribution(
   wallet: InjectedWallet,
+  organizerAddress: string,
   amountLamports: bigint,
 ) {
   if (amountLamports <= BigInt(0)) throw new Error("Enter a positive SOL contribution.");
   const { programId, owner } = await requireProgram(wallet);
   const connection = await createSolanaConnection();
-  const pod = derivePod(programId, owner);
+  const organizer = publicKey(organizerAddress, "pod organizer");
+  const pod = derivePod(programId, organizer);
   const existing = await connection.getAccountInfo(pod, "confirmed");
   const instructionsToSend: TransactionInstruction[] = [];
 
   if (!existing) {
+    if (!organizer.equals(owner)) {
+      throw new Error("The selected on-chain KU pod has not been initialized.");
+    }
     instructionsToSend.push(
       buildInstruction(
         "createPod",
@@ -273,8 +463,11 @@ export async function submitPodContribution(
         programId,
       ),
     );
-  } else if (!existing.owner.equals(programId)) {
-    throw new Error("The derived campus pod address is not owned by KiPaWaguard.");
+  } else {
+    const discriminator = accountDiscriminators.get("CampusPod");
+    if (!existing.owner.equals(programId) || !discriminator || !existing.data.subarray(0, 8).equals(discriminator)) {
+      throw new Error("The derived campus pod address is not a compatible KiPaWaguard pod.");
+    }
   }
 
   instructionsToSend.push(
@@ -288,7 +481,33 @@ export async function submitPodContribution(
   return submit(wallet, instructionsToSend);
 }
 
-function readPodProposal(data: Buffer, voter: PublicKey) {
+export async function submitPodProposal(
+  wallet: InjectedWallet,
+  recipientAddress: string,
+  amountLamports: bigint,
+  choice: 0 | 1,
+) {
+  if (amountLamports <= BigInt(0)) throw new Error("Enter a positive SOL allocation amount.");
+  const { programId, owner } = await requireProgram(wallet);
+  const connection = await createSolanaConnection();
+  const pod = derivePod(programId, owner);
+  const existing = await connection.getAccountInfo(pod, "confirmed");
+  const discriminator = accountDiscriminators.get("CampusPod");
+  if (!existing || !existing.owner.equals(programId) || !discriminator || !existing.data.subarray(0, 8).equals(discriminator)) {
+    throw new Error("Create or contribute to this wallet's on-chain pod before proposing an allocation.");
+  }
+  const recipient = publicKey(recipientAddress, "allocation recipient");
+  return submit(wallet, [
+    buildInstruction(
+      "proposePodAllocation",
+      [amountLamports, choice],
+      { organizer: owner, pod, recipient },
+      programId,
+    ),
+  ]);
+}
+
+function readPodProposal(data: Buffer, voter?: PublicKey) {
   const discriminator = accountDiscriminators.get("CampusPod");
   if (!discriminator || !data.subarray(0, 8).equals(discriminator)) {
     throw new Error("The on-chain account is not a compatible CampusPod account.");
@@ -296,8 +515,16 @@ function readPodProposal(data: Buffer, voter: PublicKey) {
   let offset = 8 + 32;
   if (offset + 4 > data.length) throw new Error("The CampusPod account data is incomplete.");
   const nameLength = data.readUInt32LE(offset);
-  offset += 4 + nameLength + 8 + 16 + 16 + 8 + 32 + 1;
-  if (offset + 13 > data.length) throw new Error("The CampusPod proposal data is incomplete.");
+  offset += 4 + nameLength + 8;
+  if (offset + 16 + 16 + 8 + 32 + 1 + 9 > data.length) {
+    throw new Error("The CampusPod proposal data is incomplete.");
+  }
+  const votes = [data.readBigUInt64LE(offset), data.readBigUInt64LE(offset + 8)] as const;
+  offset += 16 + 16 + 8;
+  const recipient = new PublicKey(data.subarray(offset, offset + 32));
+  offset += 32;
+  const choice = data.readUInt8(offset);
+  offset += 1;
   const nonce = data.readBigUInt64LE(offset);
   offset += 8;
   const executed = data.readUInt8(offset) !== 0;
@@ -308,19 +535,24 @@ function readPodProposal(data: Buffer, voter: PublicKey) {
   let isMember = false;
   for (let index = 0; index < memberCount; index += 1) {
     if (offset + 40 > data.length) throw new Error("The CampusPod member data is incomplete.");
-    if (data.subarray(offset, offset + 32).equals(voter.toBuffer())) isMember = true;
+    if (voter && data.subarray(offset, offset + 32).equals(voter.toBuffer())) isMember = true;
     offset += 40;
   }
-  return { nonce, executed, isMember };
+  return { nonce, executed, isMember, recipient, choice, votes };
 }
 
-export async function submitPodVote(wallet: InjectedWallet, choice: 0 | 1) {
+export async function submitPodVote(
+  wallet: InjectedWallet,
+  organizerAddress: string,
+  choice: 0 | 1,
+) {
   const { programId, owner } = await requireProgram(wallet);
   const connection = await createSolanaConnection();
-  const pod = derivePod(programId, owner);
+  const organizer = publicKey(organizerAddress, "pod organizer");
+  const pod = derivePod(programId, organizer);
   const podAccount = await connection.getAccountInfo(pod, "confirmed");
   if (!podAccount || !podAccount.owner.equals(programId)) {
-    throw new Error("No on-chain KU pod for this wallet was found.");
+    throw new Error("No on-chain KU pod for the selected organizer was found.");
   }
   const proposal = readPodProposal(podAccount.data, owner);
   if (proposal.executed) throw new Error("There is no active on-chain pod proposal.");
@@ -337,6 +569,48 @@ export async function submitPodVote(wallet: InjectedWallet, choice: 0 | 1) {
       "voteOnAllocation",
       [proposal.nonce, choice],
       { voter: owner, pod, vote, systemProgram: SystemProgram.programId },
+      programId,
+    ),
+  ]);
+}
+
+export async function submitPodAllocation(wallet: InjectedWallet, recipientAddress: string) {
+  const { programId, owner } = await requireProgram(wallet);
+  const connection = await createSolanaConnection();
+  const pod = derivePod(programId, owner);
+  const podAccount = await connection.getAccountInfo(pod, "confirmed");
+  if (!podAccount || !podAccount.owner.equals(programId)) {
+    throw new Error("No on-chain KU pod for this organizer was found.");
+  }
+  const proposal = readPodProposal(podAccount.data);
+  if (proposal.executed) throw new Error("There is no active on-chain pod proposal.");
+  const recipient = publicKey(recipientAddress, "allocation recipient");
+  if (!proposal.recipient.equals(recipient)) {
+    throw new Error("Recipient must match the current on-chain proposal.");
+  }
+  return submit(wallet, [
+    buildInstruction(
+      "executePodAllocation",
+      [proposal.nonce],
+      { organizer: owner, pod, recipient },
+      programId,
+    ),
+  ]);
+}
+
+export async function submitProofAttestation(
+  wallet: InjectedWallet,
+  proofHash: Uint8Array,
+  nonce = BigInt(Date.now()),
+) {
+  if (proofHash.length !== 32) throw new Error("A SHA-256 proof hash must be 32 bytes.");
+  const { programId, owner: authority } = await requireProgram(wallet);
+  const attestation = deriveAttestation(programId, authority, nonce);
+  return submit(wallet, [
+    buildInstruction(
+      "writeAttestation",
+      [nonce, Array.from(proofHash)],
+      { authority, attestation, systemProgram: SystemProgram.programId },
       programId,
     ),
   ]);
